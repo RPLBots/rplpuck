@@ -23,8 +23,30 @@ async function initDb() {
   await pool.query(`CREATE TABLE IF NOT EXISTS teams(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE)`);
   await pool.query(`CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, home TEXT NOT NULL, away TEXT NOT NULL, match_date TEXT, round TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'scheduled', home_score INTEGER, away_score INTEGER, win_type TEXT)`);
   await pool.query(`CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+  // Полный снимок состояния лиги: сохраняет не только известные поля,
+  // но и любые дополнительные поля/разделы, добавленные в приложении в будущем.
+  await pool.query(`CREATE TABLE IF NOT EXISTS league_state(id SMALLINT PRIMARY KEY CHECK (id = 1), payload JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+
   const count=await pool.query("SELECT COUNT(*)::int AS n FROM teams");
-  if(count.rows[0].n===0){for(let i=0;i<DEFAULT_TEAMS.length;i++)await pool.query("INSERT INTO teams(id,name) VALUES($1,$2) ON CONFLICT DO NOTHING",[ "khl"+i, DEFAULT_TEAMS[i] ]);}
+  if(count.rows[0].n===0){
+    for(let i=0;i<DEFAULT_TEAMS.length;i++)
+      await pool.query("INSERT INTO teams(id,name) VALUES($1,$2) ON CONFLICT DO NOTHING",["khl"+i,DEFAULT_TEAMS[i]]);
+  }
+
+  // Однократная миграция уже существующих команд и матчей в единый JSONB-снимок.
+  const snapshot=await pool.query("SELECT 1 FROM league_state WHERE id=1");
+  if(!snapshot.rowCount) {
+    const [t,m]=await Promise.all([
+      pool.query("SELECT id,name FROM teams ORDER BY name"),
+      pool.query(`SELECT id,home,away,match_date AS date,round,status,home_score AS hs,away_score AS "as",win_type AS "winType" FROM matches ORDER BY match_date NULLS LAST`)
+    ]);
+    const initial={
+      teams:t.rows,
+      matches:m.rows.map(x=>({...x,hs:x.hs===null?undefined:x.hs,as:x.as===null?undefined:x.as,winType:x.winType||undefined}))
+    };
+    await pool.query("INSERT INTO league_state(id,payload) VALUES(1,$1::jsonb) ON CONFLICT(id) DO NOTHING",[JSON.stringify(initial)]);
+  }
+
   const credential=await pool.query("SELECT value FROM app_settings WHERE key='admin_password_hash'");
   if(!credential.rowCount){
     if(!process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD.length<12) {
@@ -33,22 +55,55 @@ async function initDb() {
   }
 }
 async function getData(){
- const [t,m]=await Promise.all([pool.query("SELECT id,name FROM teams ORDER BY name"),pool.query("SELECT id,home,away,match_date AS date,round,status,home_score AS hs,away_score AS \"as\",win_type AS \"winType\" FROM matches ORDER BY match_date NULLS LAST")]);
- return {teams:t.rows,matches:m.rows.map(x=>({...x,hs:x.hs===null?undefined:x.hs,as:x.as===null?undefined:x.as,winType:x.winType||undefined}))};
+  const r=await pool.query("SELECT payload FROM league_state WHERE id=1");
+  if(r.rowCount) return r.rows[0].payload;
+  const [t,m]=await Promise.all([
+    pool.query("SELECT id,name FROM teams ORDER BY name"),
+    pool.query(`SELECT id,home,away,match_date AS date,round,status,home_score AS hs,away_score AS "as",win_type AS "winType" FROM matches ORDER BY match_date NULLS LAST`)
+  ]);
+  return {teams:t.rows,matches:m.rows.map(x=>({...x,hs:x.hs===null?undefined:x.hs,as:x.as===null?undefined:x.as,winType:x.winType||undefined}))};
 }
 async function replaceData(data){
- if(!data||!Array.isArray(data.teams)||!Array.isArray(data.matches)||data.teams.length>500||data.matches.length>10000)throw new Error("Некорректный набор данных");
- const teamIds=new Set(data.teams.map(t=>String(t.id)));
- for(const m of data.matches){if(!teamIds.has(String(m.home))||!teamIds.has(String(m.away))||m.home===m.away)throw new Error("Матч содержит неизвестную или одинаковую команду");}
- const client=await pool.connect();
- try{
-  await client.query("BEGIN");
-  await client.query("DELETE FROM matches");await client.query("DELETE FROM teams");
-  for(const t of data.teams)await client.query("INSERT INTO teams(id,name) VALUES($1,$2)",[String(t.id),String(t.name).trim().slice(0,120)]);
-  for(const m of data.matches)await client.query(`INSERT INTO matches(id,home,away,match_date,round,status,home_score,away_score,win_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-   [String(m.id),String(m.home),String(m.away),m.date||null,m.round||"",m.status==="played"?"played":"scheduled",m.hs??null,m.as??null,m.winType||null]);
-  await client.query("COMMIT");
- }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
+  if(!data || typeof data!=="object" || !Array.isArray(data.teams) || !Array.isArray(data.matches) || data.teams.length>500 || data.matches.length>10000)
+    throw new Error("Некорректный набор данных");
+  const teamIds=new Set(data.teams.map(t=>String(t.id)));
+  for(const t of data.teams) {
+    if(!t || !t.id || !String(t.name||"").trim()) throw new Error("У каждой команды должны быть ID и название");
+  }
+  for(const m of data.matches) {
+    if(!m || !m.id || !teamIds.has(String(m.home)) || !teamIds.has(String(m.away)) || m.home===m.away)
+      throw new Error("Матч содержит неизвестную или одинаковую команду");
+    if(m.status==="played" && (!Number.isInteger(Number(m.hs)) || !Number.isInteger(Number(m.as)) || Number(m.hs)<0 || Number(m.as)<0))
+      throw new Error("У завершённого матча должен быть корректный итоговый счёт");
+  }
+
+  // В одной транзакции обновляем нормализованные таблицы и полный JSONB-снимок.
+  // JSONB нужен, чтобы не терять дополнительные поля результатов/матчей/команд.
+  const client=await pool.connect();
+  try{
+    await client.query("BEGIN");
+    await client.query("DELETE FROM matches");
+    await client.query("DELETE FROM teams");
+    for(const t of data.teams)
+      await client.query("INSERT INTO teams(id,name) VALUES($1,$2)",[String(t.id),String(t.name).trim().slice(0,120)]);
+    for(const m of data.matches)
+      await client.query(
+        `INSERT INTO matches(id,home,away,match_date,round,status,home_score,away_score,win_type)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [String(m.id),String(m.home),String(m.away),m.date||null,m.round||"",m.status==="played"?"played":"scheduled",m.hs??null,m.as??null,m.winType||null]
+      );
+    await client.query(
+      `INSERT INTO league_state(id,payload,updated_at) VALUES(1,$1::jsonb,NOW())
+       ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()`,
+      [JSON.stringify(data)]
+    );
+    await client.query("COMMIT");
+  } catch(e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 function sendFile(res,file){fs.readFile(file,(err,body)=>{if(err)return send(res,404,"Not found","text/plain; charset=utf-8");res.writeHead(200,{"Content-Type":MIME[path.extname(file).toLowerCase()]||"application/octet-stream","X-Content-Type-Options":"nosniff"});res.end(body);});}
 
