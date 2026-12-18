@@ -125,4 +125,44 @@ button:active,a:active,.btn:active{transform:translateY(0) scale(.98)}
 </footer>
 <script src="holiday.js"></script>
 <script src="app.js"></script>
-</body></html>
+</body></html
+/* RPL match cards v2: readable home cards and stacked calendar teams */
+#homeMatches.matchgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+#homeMatches .match-banner{grid-template-columns:minmax(0,1fr) 108px minmax(0,1fr);gap:8px;min-height:150px;padding:16px 12px}
+#homeMatches .match-team{flex-direction:row;gap:8px;min-width:0;font-size:clamp(12px,1.15vw,16px);line-height:1.15}
+#homeMatches .match-team b{display:block;min-width:0;max-width:112px;overflow-wrap:normal;word-break:normal;text-align:left}
+#homeMatches .away-team b{text-align:right}
+#homeMatches .match-logo{width:54px;height:54px;flex:0 0 54px}
+#homeMatches .match-center{min-width:0;padding:0 2px}
+#homeMatches .match-time{font-size:clamp(21px,2.1vw,28px);white-space:nowrap}
+#homeMatches .match-date{font-size:10px;white-space:nowrap}
+#homeMatches .match-vs{margin-top:5px}
+#homeMatches .match-banner{background:linear-gradient(110deg,color-mix(in srgb,var(--home-color) 36%,#101012 64%),#101012 48%,color-mix(in srgb,var(--away-color) 36%,#101012 64%))}
+#calendarMatches.matchgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px;align-items:stretch}
+#calendarMatches .match-banner{grid-template-columns:minmax(0,1fr) 82px minmax(0,1fr);gap:5px;min-height:184px;padding:15px 9px}
+#calendarMatches .match-team{flex-direction:column;justify-content:center;align-items:center;gap:7px;min-width:0;font-size:13px;line-height:1.15;text-align:center}
+#calendarMatches .match-team b{display:block;width:100%;max-width:100%;min-width:0;text-align:center;white-space:normal;overflow-wrap:break-word;word-break:normal}
+#calendarMatches .match-logo{width:58px;height:58px;flex:0 0 58px}
+#calendarMatches .match-center{min-width:0;padding:0 1px}
+#calendarMatches .match-time{font-size:clamp(19px,1.7vw,24px);white-space:nowrap}
+#calendarMatches .match-date{font-size:9px;white-space:nowrap}
+#calendarMatches .match-vs{font-size:17px;margin-top:5px}
+#calendarMatches .match-banner{background:linear-gradient(110deg,color-mix(in srgb,var(--home-color) 38%,#101012 62%),#101012 48%,color-mix(in srgb,var(--away-color) 38%,#101012 62%))}
+#calendarMatches .home-team .match-logo{box-shadow:0 0 0 2px var(--home-color),0 4px 14px #0008}
+#calendarMatches .away-team .match-logo{box-shadow:0 0 0 2px var(--away-color),0 4px 14px #0008}
+@media(max-width:900px){
+ #homeMatches.matchgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #homeMatches .match-banner{grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);padding:14px 9px}
+ #homeMatches .match-logo{width:46px;height:46px;flex-basis:46px}
+}
+@media(max-width:620px){
+ #homeMatches.matchgrid{grid-template-columns:1fr}
+ #homeMatches .match-banner{grid-template-columns:minmax(0,1fr) 94px minmax(0,1fr);min-height:132px;padding:12px 10px}
+ #homeMatches .match-team{gap:7px;font-size:13px}
+ #homeMatches .match-logo{width:46px;height:46px;flex-basis:46px}
+ #calendarMatches.matchgrid{grid-template-columns:1fr}
+ #calendarMatches .match-banner{grid-template-columns:minmax(0,1fr) 94px minmax(0,1fr);min-height:170px;padding:13px 10px}
+ #calendarMatches .match-logo{width:54px;height:54px;flex-basis:54px}
+ #calendarMatches .match-team{font-size:13px}
+}
+>

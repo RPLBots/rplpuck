@@ -33,11 +33,25 @@ function matchCard(m){
  return `<article class="match match-banner" style="--home-color:${teamColor(home)};--away-color:${teamColor(away)}">
  <div class="match-team home-team">${crestMarkup(home,'match-logo')}<b>${esc(home)}</b></div>
  <div class="match-center"><div class="eyebrow">${m.round?esc(m.round):'RPL • MATCH'}</div><div class="match-time">${time}</div><div class="match-date">${date}</div><div class="match-vs">${m.status==='played'?`${m.hs} : ${m.as}`:'VS'}</div></div>
- <div class="match-team away-team"><b>${esc(away)}</b>${crestMarkup(away,'match-logo')}</div></article>`;
+ <div class="match-team away-team">${crestMarkup(away,'match-logo')}<b>${esc(away)}</b></div></article>`;
 }
 function crestFor(name){
- const map={'Автомобилист':['АВТ','#c52836'],'Адмирал':['АДМ','#d2ad45'],'Амур':['АМР','#e87524'],'Динамо Москва':['ДМ','#1763a6'],'Лада':['ЛАД','#2878bd'],'Локомотив':['ЛОК','#c52836'],'Металлург':['МГ','#b8a7a5'],'Нефтехимик':['НХК','#16885b'],'Салават Юлаев':['СЮ','#15945e'],'Сибирь':['СИБ','#247db5'],'Торпедо':['ТОР','#26936f'],'Трактор':['ТРК','#eeeeee'],'ЦСКА':['ЦСКА','#c32638']};
- return map[name]||[name.slice(0,3).toUpperCase(),'#444'];
+ const map={
+  'Автомобилист':['АВТ','#E30613'],
+  'Адмирал':['АДМ','#0B1F3A'],
+  'Амур':['АМР','#F36F21'],
+  'Динамо Москва':['ДМ','#0054A6'],
+  'Лада':['ЛАД','#002F6C'],
+  'Локомотив':['ЛОК','#C8102E'],
+  'Металлург':['МГ','#002D62'],
+  'Нефтехимик':['НХК','#004B87'],
+  'Салават Юлаев':['СЮ','#006847'],
+  'Сибирь':['СИБ','#003DA5'],
+  'Торпедо':['ТОР','#0033A0'],
+  'Трактор':['ТРК','#FFFFFF'],
+  'ЦСКА':['ЦСКА','#CE1126']
+ };
+ return map[name]||[name.slice(0,3).toUpperCase(),'#444444'];
 }
 const TEAM_LOGOS={
  'Автомобилист':'assets/team-logos/avtomobilist.png',
