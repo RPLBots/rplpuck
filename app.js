@@ -1,17 +1,8 @@
-// RPL demo application. Data is stored in this browser (localStorage).
-// Change ADMIN_PASSWORD before deployment. Client-side password is NOT secure for a public production site.
-const ADMIN_PASSWORD_KEY='rpl_admin_password', STORAGE_KEY='rpl_league_data';
-const DEFAULT_TEAMS=[
-  'Автомобилист','Адмирал','Амур','Динамо Москва','Лада','Локомотив',
-  'Металлург','Нефтехимик','Салават Юлаев','Сибирь','Торпедо','Трактор','ЦСКА'
-];
-let data=loadData(), isAdmin=false;
-if(data.matches.length===0 && (!data.teams.length || data.teams.length===16)){
-  data.teams=DEFAULT_TEAMS.map((name,i)=>({id:'khl'+i,name}));
-  localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
-}
-function loadData(){try{const d=JSON.parse(localStorage.getItem(STORAGE_KEY));if(d&&Array.isArray(d.teams)&&Array.isArray(d.matches))return d}catch(e){}return {teams:DEFAULT_TEAMS.map((name,i)=>({id:'t'+i,name})),matches:[]}}
-function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(data));render()}
+// RPL application. All league data is persisted by the server in PostgreSQL.
+const DEFAULT_TEAMS=['Автомобилист','Адмирал','Амур','Динамо Москва','Лада','Локомотив','Металлург','Нефтехимик','Салават Юлаев','Сибирь','Торпедо','Трактор','ЦСКА'];
+let data={teams:DEFAULT_TEAMS.map((name,i)=>({id:'khl'+i,name})),matches:[]}, isAdmin=false, adminToken=null;
+async function loadData(){try{const r=await fetch('/api/data');if(!r.ok)throw new Error('Не удалось загрузить данные');data=await r.json();render();}catch(e){console.error(e);}}
+async function save(){try{const r=await fetch('/api/data',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminToken},body:JSON.stringify(data)});const result=await r.json();if(!r.ok)throw new Error(result.error||'Ошибка сохранения');data=result.data;render();}catch(e){alert('Не удалось сохранить данные: '+e.message);}}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 const ROUTES={home:'/',table:'/table',calendar:'/schedule',results:'/results',teams:'/teams',stats:'/stats',admin:'/adminka'};
 const PATH_PAGES={'/':'home','/table':'table','/schedule':'calendar','/results':'results','/teams':'teams','/stats':'stats','/adminka':'admin'};
@@ -87,19 +78,17 @@ const filter=document.getElementById('calendarTeam').value,status=document.getEl
 const opts=data.teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');document.getElementById('calendarTeam').innerHTML='<option value="">Все команды</option>'+opts;document.getElementById('calendarTeam').value=filter;document.getElementById('matchHome').innerHTML=opts;document.getElementById('matchAway').innerHTML=opts;document.getElementById('resultMatch').innerHTML=data.matches.filter(m=>m.status!=='played').map(m=>`<option value="${m.id}">${esc(name(m.home))} — ${esc(name(m.away))} (${datefmt(m.date)})</option>`).join('')||'<option value="">Нет матчей для ввода</option>';
 renderExtraPages();if(isAdmin)renderAdmin()}
 document.getElementById('calendarTeam').onchange=render;document.getElementById('calendarStatus').onchange=render;
-document.getElementById('loginBtn').onclick=()=>{let p=document.getElementById('adminPassword').value,expected=localStorage.getItem(ADMIN_PASSWORD_KEY)||'RPL2026!';if(p===expected){isAdmin=true;document.getElementById('loginPanel').style.display='none';document.getElementById('adminContent').style.display='block';renderAdmin()}else alert('Неверный пароль')};
+document.getElementById('loginBtn').onclick=async()=>{try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('adminPassword').value})});const result=await r.json();if(!r.ok)throw new Error(result.error||'Неверный пароль');adminToken=result.token;isAdmin=true;document.getElementById('loginPanel').style.display='none';document.getElementById('adminContent').style.display='block';renderAdmin()}catch(e){alert(e.message)}};
 document.getElementById('addTeam').onclick=()=>{let n=document.getElementById('newTeam').value.trim();if(!n)return alert('Введите название команды');if(data.teams.some(t=>t.name.toLowerCase()===n.toLowerCase()))return alert('Такая команда уже есть');data.teams.push({id:'t'+Date.now(),name:n});document.getElementById('newTeam').value='';save()};
 document.getElementById('addMatch').onclick=()=>{let home=document.getElementById('matchHome').value,away=document.getElementById('matchAway').value,date=document.getElementById('matchDate').value;if(!home||!away||home===away)return alert('Выберите две разные команды');if(!date)return alert('Укажите дату матча');data.matches.push({id:'m'+Date.now(),home,away,date,round:document.getElementById('matchRound').value.trim(),status:'scheduled'});save();alert('Матч добавлен в календарь')};
 document.getElementById('saveResult').onclick=()=>{let m=data.matches.find(x=>x.id===document.getElementById('resultMatch').value),hs=document.getElementById('homeScore').value,as=document.getElementById('awayScore').value;if(!m)return alert('Нет выбранного матча');if(hs===''||as===''||Number(hs)<0||Number(as)<0||Number(hs)===Number(as))return alert('Введите корректный счёт с победителем');m.hs=Number(hs);m.as=Number(as);m.winType=document.getElementById('winType').value;m.status='played';save();document.getElementById('homeScore').value='';document.getElementById('awayScore').value='';alert('Результат сохранён. Таблица пересчитана автоматически.')};
 function renderAdmin(){if(!isAdmin)return;document.getElementById('teamAdminList').innerHTML=data.teams.map(t=>`<div class="adminrow"><b>${esc(t.name)}</b><button class="danger" onclick="deleteTeam('${t.id}')">Удалить</button></div>`).join('');document.getElementById('matchAdminList').innerHTML=data.matches.map(m=>`<div class="adminrow"><span><b>${esc(name(m.home))} — ${esc(name(m.away))}</b><br><span class="muted">${datefmt(m.date)} • ${m.status==='played'?m.hs+':'+m.as:'Ожидает'}</span></span><button class="danger" onclick="deleteMatch('${m.id}')">Удалить</button></div>`).join('')||'<div class="empty">Матчей пока нет.</div>'}
 window.deleteTeam=id=>{if(data.matches.some(m=>m.home===id||m.away===id))return alert('Сначала удалите матчи этой команды.');if(confirm('Удалить команду?')){data.teams=data.teams.filter(t=>t.id!==id);save()}};
 window.deleteMatch=id=>{if(confirm('Удалить матч?')){data.matches=data.matches.filter(m=>m.id!==id);save()}};
-document.getElementById('logout').onclick=()=>{isAdmin=false;document.getElementById('adminContent').style.display='none';document.getElementById('loginPanel').style.display='block';document.getElementById('adminPassword').value='';showPage('home')};
-document.getElementById('changePass').onclick=()=>{let p=prompt('Введите новый пароль (не менее 8 символов):');if(p&&p.length>=8){localStorage.setItem(ADMIN_PASSWORD_KEY,p);alert('Пароль изменён в этом браузере.')}else if(p)alert('Пароль слишком короткий.')};
+document.getElementById('logout').onclick=()=>{fetch('/api/logout',{method:'POST',headers:{'Authorization':'Bearer '+adminToken}});adminToken=null;isAdmin=false;document.getElementById('adminContent').style.display='none';document.getElementById('loginPanel').style.display='block';document.getElementById('adminPassword').value='';showPage('home')};
+document.getElementById('changePass').onclick=async()=>{let p=prompt('Введите новый пароль (не менее 12 символов):');if(!p)return;if(p.length<12)return alert('Пароль должен содержать не менее 12 символов.');try{const r=await fetch('/api/change-password',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminToken},body:JSON.stringify({password:p})});const x=await r.json();if(!r.ok)throw new Error(x.error);alert('Пароль изменён на сервере.')}catch(e){alert(e.message)}};
 document.getElementById('exportData').onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='rpl-data.json';a.click();URL.revokeObjectURL(a.href)};
 document.getElementById('importFile').onchange=async e=>{try{let d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.teams)||!Array.isArray(d.matches))throw 0;if(confirm('Заменить текущие данные импортированными?')){data=d;save()}}catch(err){alert('Не удалось прочитать файл RPL JSON')}e.target.value=''};
 render();
 routeFromPath();
-
-// Обновление главной страницы при изменении данных из отдельной админки в другой вкладке.
-window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY){data=loadData();render()}});
+loadData();

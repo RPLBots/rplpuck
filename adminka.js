@@ -1,20 +1,13 @@
-const STORAGE_KEY = 'rpl_league_data';
-const ADMIN_PASSWORD_KEY = 'rpl_admin_password';
 const DEFAULT_TEAMS = ['Автомобилист','Адмирал','Амур','Динамо Москва','Лада','Локомотив','Металлург','Нефтехимик','Салават Юлаев','Сибирь','Торпедо','Трактор','ЦСКА'];
-let data = loadData();
-let isAdmin = false;
-
-function loadData() {
+let data = {teams:DEFAULT_TEAMS.map((name,i)=>({id:'khl'+i,name})),matches:[]};
+let isAdmin = false, adminToken = null;
+async function loadData(){try{const r=await fetch('/api/data');if(!r.ok)throw new Error('Не удалось загрузить данные');data=await r.json();}catch(e){setNotice(e.message);}}
+async function saveData() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && Array.isArray(saved.teams) && Array.isArray(saved.matches)) return saved;
-  } catch (e) {}
-  return { teams: DEFAULT_TEAMS.map((name,i)=>({id:'khl'+i,name})), matches: [] };
-}
-function saveData() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  renderAdmin();
-  setNotice('Изменения сохранены. Главная страница использует те же данные в этом браузере.');
+    const r=await fetch('/api/data',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminToken},body:JSON.stringify(data)});
+    const result=await r.json();if(!r.ok)throw new Error(result.error||'Ошибка сохранения');
+    data=result.data;renderAdmin();setNotice('Изменения сохранены в PostgreSQL и доступны всем посетителям сайта.');
+  } catch(e) { setNotice('Ошибка сохранения: '+e.message); }
 }
 function esc(value) {
   return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -36,14 +29,14 @@ function renderAdmin() {
   document.getElementById('teamAdminList').innerHTML = data.teams.map(t=>`<div class="adminrow"><b>${esc(t.name)}</b><button class="danger" data-delete-team="${esc(t.id)}">УДАЛИТЬ</button></div>`).join('') || '<div class="muted">Команд пока нет.</div>';
   document.getElementById('matchAdminList').innerHTML = data.matches.map(m=>`<div class="adminrow"><span><b>${esc(teamName(m.home))} — ${esc(teamName(m.away))}</b><br><span class="muted">${datefmt(m.date)} • ${m.status==='played'?`${m.hs}:${m.as}`:'Ожидает'}</span></span><button class="danger" data-delete-match="${esc(m.id)}">УДАЛИТЬ</button></div>`).join('') || '<div class="muted">Матчей пока нет.</div>';
 }
-document.getElementById('loginBtn').addEventListener('click', () => {
-  const expected = localStorage.getItem(ADMIN_PASSWORD_KEY) || 'RPL2026!';
-  if (document.getElementById('adminPassword').value === expected) {
-    isAdmin = true;
-    document.getElementById('loginPanel').style.display = 'none';
-    document.getElementById('adminContent').style.display = 'block';
-    renderAdmin();
-  } else document.getElementById('loginNotice').textContent = 'Неверный пароль.';
+document.getElementById('loginBtn').addEventListener('click', async () => {
+  try {
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('adminPassword').value})});
+    const result=await r.json();if(!r.ok)throw new Error(result.error||'Неверный пароль');
+    adminToken=result.token;isAdmin=true;
+    document.getElementById('loginPanel').style.display='none';
+    document.getElementById('adminContent').style.display='block';renderAdmin();
+  } catch(e) { document.getElementById('loginNotice').textContent=e.message; }
 });
 document.getElementById('adminPassword').addEventListener('keydown', e => { if(e.key==='Enter') document.getElementById('loginBtn').click(); });
 
@@ -83,10 +76,10 @@ document.getElementById('matchAdminList').addEventListener('click', e => {
   const id=e.target.dataset.deleteMatch;
   if (id && confirm('Удалить матч?')) { data.matches=data.matches.filter(m=>m.id!==id); saveData(); }
 });
-document.getElementById('changePass').addEventListener('click', () => {
-  const p=prompt('Введите новый пароль (не менее 8 символов):');
-  if (p && p.length>=8) { localStorage.setItem(ADMIN_PASSWORD_KEY,p); setNotice('Пароль изменён в этом браузере.'); }
-  else if (p) alert('Пароль должен содержать не менее 8 символов.');
+document.getElementById('changePass').addEventListener('click', async () => {
+  const p=prompt('Введите новый пароль (не менее 12 символов):');
+  if(!p)return;if(p.length<12)return alert('Пароль должен содержать не менее 12 символов.');
+  try{const r=await fetch('/api/change-password',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminToken},body:JSON.stringify({password:p})});const x=await r.json();if(!r.ok)throw new Error(x.error);setNotice('Пароль изменён на сервере.');}catch(e){setNotice(e.message);}
 });
 document.getElementById('exportData').addEventListener('click', () => {
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
@@ -103,11 +96,11 @@ document.getElementById('importFile').addEventListener('change', async e => {
   e.target.value='';
 });
 document.getElementById('logout').addEventListener('click', () => {
-  isAdmin=false; document.getElementById('adminContent').style.display='none';
+  fetch('/api/logout',{method:'POST',headers:{'Authorization':'Bearer '+adminToken}});adminToken=null;isAdmin=false; document.getElementById('adminContent').style.display='none';
   document.getElementById('loginPanel').style.display='block';
   document.getElementById('adminPassword').value='';
 });
-window.addEventListener('storage', e => { if(e.key===STORAGE_KEY){data=loadData();renderAdmin();} });
+
 
 
 function parseMatchTxtLine(line, lineNo) {
@@ -146,3 +139,5 @@ document.getElementById('matchesTxtFile').addEventListener('change',async e=>{
   document.getElementById('txtImportNotice').textContent=`Файл загружен: ${file.name}. Нажмите «Импортировать матчи».`;
 });
 document.getElementById('importMatchesTxt').addEventListener('click',()=>importMatchesText(document.getElementById('matchesTxt').value));
+
+loadData();

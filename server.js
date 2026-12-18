@@ -1,74 +1,85 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
+const { Pool } = require("pg");
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT) || 3000;
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".svg": "image/svg+xml",
-  ".ico": "image/x-icon"
-};
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSLMODE === "require" ? { rejectUnauthorized: false } : false });
+const DEFAULT_TEAMS = ['Автомобилист','Адмирал','Амур','Динамо Москва','Лада','Локомотив','Металлург','Нефтехимик','Салават Юлаев','Сибирь','Торпедо','Трактор','ЦСКА'];
+const sessions = new Map();
+const loginAttempts = new Map();
+const MIME = {".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json; charset=utf-8",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".svg":"image/svg+xml",".ico":"image/x-icon"};
 
-function sendFile(res, file) {
-  fs.readFile(file, (err, body) => {
-    if (err) {
-      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-      return res.end("Not found");
-    }
-    res.writeHead(200, {
-      "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
-      "X-Content-Type-Options": "nosniff"
-    });
-    res.end(body);
-  });
+function send(res, status, body, type="application/json; charset=utf-8") { res.writeHead(status, {"Content-Type":type,"X-Content-Type-Options":"nosniff","Cache-Control":"no-store"}); res.end(typeof body==="string"?body:JSON.stringify(body)); }
+function readBody(req) { return new Promise((resolve,reject)=>{let raw="";req.on("data",c=>{raw+=c;if(raw.length>2e6){reject(new Error("Payload too large"));req.destroy();}});req.on("end",()=>{try{resolve(raw?JSON.parse(raw):{});}catch{reject(new Error("Invalid JSON"));}});req.on("error",reject);});}
+function hashPassword(password, salt=crypto.randomBytes(16).toString("hex")) { const hash=crypto.scryptSync(password,salt,64).toString("hex"); return `${salt}:${hash}`; }
+function verifyPassword(password, stored) { if(!stored)return false;const [salt,hex]=stored.split(":");const actual=crypto.scryptSync(password,salt,64);const expected=Buffer.from(hex,"hex");return actual.length===expected.length&&crypto.timingSafeEqual(actual,expected); }
+function tokenFor(req) { const token=(req.headers.authorization||"").replace(/^Bearer\s+/i,"");return token&&sessions.has(token)?token:null; }
+function requireAdmin(req,res) { if(!tokenFor(req)){send(res,401,{error:"Требуется авторизация администратора"});return false;}return true; }
+
+async function initDb() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS teams(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, home TEXT NOT NULL, away TEXT NOT NULL, match_date TEXT, round TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'scheduled', home_score INTEGER, away_score INTEGER, win_type TEXT)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+  const count=await pool.query("SELECT COUNT(*)::int AS n FROM teams");
+  if(count.rows[0].n===0){for(let i=0;i<DEFAULT_TEAMS.length;i++)await pool.query("INSERT INTO teams(id,name) VALUES($1,$2) ON CONFLICT DO NOTHING",[ "khl"+i, DEFAULT_TEAMS[i] ]);}
+  const credential=await pool.query("SELECT value FROM app_settings WHERE key='admin_password_hash'");
+  if(!credential.rowCount){
+    if(!process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD.length<12) {
+      console.warn("ADMIN_PASSWORD is not set (12+ chars). Admin login remains disabled until configured.");
+    } else await pool.query("INSERT INTO app_settings(key,value) VALUES('admin_password_hash',$1)",[hashPassword(process.env.ADMIN_PASSWORD)]);
+  }
 }
+async function getData(){
+ const [t,m]=await Promise.all([pool.query("SELECT id,name FROM teams ORDER BY name"),pool.query("SELECT id,home,away,match_date AS date,round,status,home_score AS hs,away_score AS \"as\",win_type AS \"winType\" FROM matches ORDER BY match_date NULLS LAST")]);
+ return {teams:t.rows,matches:m.rows.map(x=>({...x,hs:x.hs===null?undefined:x.hs,as:x.as===null?undefined:x.as,winType:x.winType||undefined}))};
+}
+async function replaceData(data){
+ if(!data||!Array.isArray(data.teams)||!Array.isArray(data.matches)||data.teams.length>500||data.matches.length>10000)throw new Error("Некорректный набор данных");
+ const teamIds=new Set(data.teams.map(t=>String(t.id)));
+ for(const m of data.matches){if(!teamIds.has(String(m.home))||!teamIds.has(String(m.away))||m.home===m.away)throw new Error("Матч содержит неизвестную или одинаковую команду");}
+ const client=await pool.connect();
+ try{
+  await client.query("BEGIN");
+  await client.query("DELETE FROM matches");await client.query("DELETE FROM teams");
+  for(const t of data.teams)await client.query("INSERT INTO teams(id,name) VALUES($1,$2)",[String(t.id),String(t.name).trim().slice(0,120)]);
+  for(const m of data.matches)await client.query(`INSERT INTO matches(id,home,away,match_date,round,status,home_score,away_score,win_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+   [String(m.id),String(m.home),String(m.away),m.date||null,m.round||"",m.status==="played"?"played":"scheduled",m.hs??null,m.as??null,m.winType||null]);
+  await client.query("COMMIT");
+ }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
+}
+function sendFile(res,file){fs.readFile(file,(err,body)=>{if(err)return send(res,404,"Not found","text/plain; charset=utf-8");res.writeHead(200,{"Content-Type":MIME[path.extname(file).toLowerCase()]||"application/octet-stream","X-Content-Type-Options":"nosniff"});res.end(body);});}
 
-http.createServer((req, res) => {
-  if (req.method !== "GET" && req.method !== "HEAD") {
-    res.writeHead(405, { Allow: "GET, HEAD" });
-    return res.end("Method not allowed");
+const server=http.createServer(async(req,res)=>{
+ try{
+  const url=new URL(req.url,"http://localhost"), pathname=url.pathname;
+  if(pathname==="/health"||pathname==="/healthz")return send(res,200,"ok","text/plain; charset=utf-8");
+  if(pathname==="/api/data"&&req.method==="GET")return send(res,200,await getData());
+  if(pathname==="/api/login"&&req.method==="POST"){
+   const ip=req.socket.remoteAddress||"unknown", now=Date.now(), attempts=loginAttempts.get(ip)||{count:0,until:0};
+   if(attempts.until>now)return send(res,429,{error:"Слишком много попыток. Попробуйте позже."});
+   const {password}=await readBody(req);const r=await pool.query("SELECT value FROM app_settings WHERE key='admin_password_hash'");
+   if(!r.rowCount||!verifyPassword(String(password||""),r.rows[0].value)){
+    attempts.count++;if(attempts.count>=8){attempts.until=now+15*60*1000;attempts.count=0;}loginAttempts.set(ip,attempts);
+    return send(res,401,{error:"Неверный пароль"});
+   }
+   loginAttempts.delete(ip);const token=crypto.randomBytes(32).toString("hex");sessions.set(token,true);return send(res,200,{token});
   }
-
-  let pathname;
-  try {
-    pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-  } catch {
-    res.writeHead(400);
-    return res.end("Bad request");
+  if(pathname==="/api/logout"&&req.method==="POST"){const token=tokenFor(req);if(token)sessions.delete(token);return send(res,200,{ok:true});}
+  if(pathname==="/api/data"&&req.method==="PUT"){
+   if(!requireAdmin(req,res))return;const body=await readBody(req);await replaceData(body);return send(res,200,{ok:true,data:await getData()});
   }
-
-  if (pathname === "/health" || pathname === "/healthz") {
-    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-    return res.end("ok");
+  if(pathname==="/api/change-password"&&req.method==="POST"){
+   if(!requireAdmin(req,res))return;const {password}=await readBody(req);if(typeof password!=="string"||password.length<12)return send(res,400,{error:"Пароль должен содержать не менее 12 символов"});
+   await pool.query("INSERT INTO app_settings(key,value) VALUES('admin_password_hash',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[hashPassword(password)]);return send(res,200,{ok:true});
   }
-
-  if (pathname === "/adminka" || pathname === "/adminka/") {
-    return sendFile(res, path.join(ROOT, "adminka.html"));
-  }
-
-  const requested = path.resolve(ROOT, "." + pathname);
-  if (!requested.startsWith(ROOT + path.sep) && requested !== ROOT) {
-    res.writeHead(403);
-    return res.end("Forbidden");
-  }
-
-  fs.stat(requested, (err, stat) => {
-    if (!err && stat.isFile()) return sendFile(res, requested);
-    if (!err && stat.isDirectory()) {
-      const indexFile = path.join(requested, "index.html");
-      return sendFile(res, indexFile);
-    }
-    // The main app handles its own clean URLs (/table, /schedule, etc.).
-    return sendFile(res, path.join(ROOT, "index.html"));
-  });
-}).listen(PORT, "0.0.0.0", () => {
-  console.log(`RPL site listening on port ${PORT}`);
+  if(req.method!=="GET"&&req.method!=="HEAD")return send(res,405,"Method not allowed","text/plain; charset=utf-8");
+  if(pathname==="/adminka"||pathname==="/adminka/")return sendFile(res,path.join(ROOT,"adminka.html"));
+  const requested=path.resolve(ROOT,"."+decodeURIComponent(pathname));
+  if(!requested.startsWith(ROOT+path.sep)&&requested!==ROOT)return send(res,403,"Forbidden","text/plain; charset=utf-8");
+  fs.stat(requested,(err,stat)=>{if(!err&&stat.isFile())return sendFile(res,requested);if(!err&&stat.isDirectory())return sendFile(res,path.join(requested,"index.html"));return sendFile(res,path.join(ROOT,"index.html"));});
+ }catch(e){console.error(e);if(!res.headersSent)send(res,500,{error:"Внутренняя ошибка сервера"});}
 });
+initDb().then(()=>server.listen(PORT,"0.0.0.0",()=>console.log(`RPL listening on ${PORT}`))).catch(e=>{console.error("Database initialization failed:",e);process.exit(1);});

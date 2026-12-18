@@ -1,12 +1,15 @@
 {
   "name": "rpl-russian-puck-league",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "RPL official league platform",
+  "description": "RPL league platform with PostgreSQL persistence",
   "scripts": {
     "start": "node server.js"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
   }
 }

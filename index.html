@@ -84,7 +84,7 @@ button:active,a:active,.btn:active{transform:translateY(0) scale(.98)}
 <section class="page" id="results"><div class="sectionhead"><h3>Итоги матчей</h3><small>ЗАВЕРШЁННЫЕ ИГРЫ</small></div><div class="matchgrid" id="resultMatches"></div></section>
 <section class="page" id="teams"><div class="sectionhead"><h3>Команды RPL</h3><small>SEASON 6 • CLUB DIRECTORY</small></div><div class="team-directory" id="teamDirectory"></div></section>
 <section class="page" id="stats"><div class="sectionhead"><h3>Статистика сезона</h3><small>SEASON 6 • LEAGUE LEADERS</small></div><div class="cards" id="statsCards"></div><div class="sectionhead"><h3>Лучшие команды</h3><small>ПО ОЧКАМ</small></div><div class="panel"><div id="statsLeaders"></div></div></section>
-<section class="page" id="admin"><div class="adminbox"><div class="eyebrow">SECRET ACCESS • RPL CONTROL ROOM</div><h2>АДМИН-ПАНЕЛЬ</h2><div id="loginPanel" class="panel"><p class="muted">Введите пароль администратора.</p><div class="toolbar"><input class="field" id="adminPassword" type="password" placeholder="Пароль"><button class="btn" id="loginBtn">ВОЙТИ</button></div><small class="muted">Демо-пароль: RPL2026! Обязательно замените его перед публикацией.</small></div>
+<section class="page" id="admin"><div class="adminbox"><div class="eyebrow">SECRET ACCESS • RPL CONTROL ROOM</div><h2>АДМИН-ПАНЕЛЬ</h2><div id="loginPanel" class="panel"><p class="muted">Введите пароль администратора.</p><div class="toolbar"><input class="field" id="adminPassword" type="password" placeholder="Пароль"><button class="btn" id="loginBtn">ВОЙТИ</button></div><small class="muted">Пароль задаётся в переменной окружения ADMIN_PASSWORD на Railway.</small></div>
 <div id="adminContent" style="display:none">
 <div class="panel adminsection"><h3>Добавить команду</h3><div class="toolbar"><input class="field" id="newTeam" placeholder="Название команды"><button class="btn" id="addTeam">ДОБАВИТЬ</button></div><div class="adminlist" id="teamAdminList"></div></div>
 <div class="panel adminsection"><h3>Добавить матч в календарь</h3><div class="formgrid"><select id="matchHome"></select><select id="matchAway"></select><input id="matchDate" type="datetime-local"><input id="matchRound" placeholder="Тур / раунд (например, 1-й тур)"><button class="btn wide" id="addMatch">СОХРАНИТЬ МАТЧ</button></div></div>
@@ -100,5 +100,6 @@ button:active,a:active,.btn:active{transform:translateY(0) scale(.98)}
   <a href="https://youtube.com/rplpuck" target="_blank" rel="noopener noreferrer" aria-label="RPL на YouTube">YouTube</a>
  </nav>
 </footer>
+<script src="holiday.js"></script>
 <script src="app.js"></script>
 </body></html>

@@ -73,7 +73,7 @@ button:active,a:active,.btn:active{transform:translateY(0) scale(.98)}
 <body>
 <header><div class="wrap">
   <div class="brandrow">
-    <div class="brand"><img src="assets/rpl-logo.webp" alt="RPL"><div><h1>RUSSIAN PUCK LEAGUE</h1><p>SEASON 6 • CONTROL ROOM</p></div></div>
+    <div class="brand"><img src="/assets/rpl-logo.webp" alt="RPL"><div><h1>RUSSIAN PUCK LEAGUE</h1><p>SEASON 6 • CONTROL ROOM</p></div></div>
     <div class="stats"><div class="stat"><b>6</b><span>SEASON</span></div></div>
   </div>
 </div></header>
@@ -86,7 +86,7 @@ button:active,a:active,.btn:active{transform:translateY(0) scale(.98)}
     <h3>Вход администратора</h3>
     <p class="muted">Введите пароль для доступа к управлению лигой.</p>
     <div class="toolbar"><input class="field" id="adminPassword" type="password" placeholder="Пароль администратора"><button class="btn" id="loginBtn">ВОЙТИ</button></div>
-    <div class="muted">Первоначальный демо-пароль: <b>RPL2026!</b> Измените его после первого входа.</div>
+    <div class="muted">Пароль задаётся в переменной окружения ADMIN_PASSWORD на Railway.</div>
     <div id="loginNotice"></div>
   </section>
 
@@ -140,10 +140,11 @@ button:active,a:active,.btn:active{transform:translateY(0) scale(.98)}
         <input id="importFile" type="file" accept="application/json" hidden>
         <button class="danger" id="logout">ВЫЙТИ ИЗ АДМИНКИ</button>
       </div>
-      <div class="muted">Данные этого прототипа хранятся в localStorage текущего браузера. Для общей работы с разных устройств потребуется сервер и база данных.</div>
+      <div class="muted">Все команды, матчи и результаты хранятся в PostgreSQL на сервере Railway и синхронизируются между устройствами.</div>
       <div id="adminNotice"></div>
     </section>
   </div>
 </main>
-<script src="adminka.js"></script>
+<script src="/holiday.js"></script>
+<script src="/adminka.js"></script>
 </body></html>
