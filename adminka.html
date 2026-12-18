@@ -103,7 +103,7 @@ button:active,a:active,.btn:active{transform:translateY(0) scale(.98)}
       <section class="panel adminsection">
         <h3>Добавить матч в календарь</h3>
         <div class="formgrid">
-          <select id="matchHome"></select><select id="matchAway"></select>
+          <select id="matchTournament"><option value="challenge">Кубок Вызова</option><option value="fphl">Кубок FPHL</option><option value="opening">Кубок Открытия</option></select><select id="matchHome"></select><select id="matchAway"></select>
           <input id="matchDate" type="datetime-local"><input id="matchRound" placeholder="Тур / раунд">
           <button class="btn wide" id="addMatch">СОХРАНИТЬ МАТЧ</button>
         </div>
@@ -119,14 +119,26 @@ button:active,a:active,.btn:active{transform:translateY(0) scale(.98)}
         </div>
       </section>
       <section class="panel adminsection">
-        <h3>Внести результат</h3>
-        <p class="muted">Выберите запланированный матч, укажите счёт и тип победы.</p>
+        <h3>Итоги матча</h3>
+        <p class="muted">Выберите матч из календаря или создайте результат вручную. Для обычной игры загрузите JSON статистики Puck.</p>
         <div class="formgrid">
-          <select id="resultMatch" class="wide"></select>
-          <input id="homeScore" type="number" min="0" placeholder="Голы хозяев">
-          <input id="awayScore" type="number" min="0" placeholder="Голы гостей">
-          <select id="winType"><option value="regular">Победа в основное время</option><option value="ot">Победа в овертайме</option><option value="so">Победа по буллитам</option></select>
-          <button class="btn wide" id="saveResult">СОХРАНИТЬ РЕЗУЛЬТАТ</button>
+          <select id="resultMode" class="wide"><option value="scheduled">Матч из расписания</option><option value="manual">Внести матч вручную</option></select>
+          <div id="scheduledResultFields" class="formgrid wide"><select id="resultMatch" class="wide"></select></div>
+          <div id="manualResultFields" class="formgrid wide" style="display:none">
+            <select id="manualTournament"><option value="challenge">Кубок Вызова</option><option value="fphl">Кубок FPHL</option><option value="opening">Кубок Открытия</option></select>
+            <select id="manualHome"></select><select id="manualAway"></select>
+            <input id="manualDate" type="datetime-local"><input id="manualRound" placeholder="Тур / раунд">
+          </div>
+          <label class="muted wide" for="puckMatchFile">Файл матча Puck (JSON)</label>
+          <input id="puckMatchFile" class="wide" type="file" accept=".json,application/json">
+          <div id="puckMappingFields" class="formgrid wide" style="display:none">
+            <label class="muted">Красная команда Puck — это</label><select id="redTeamMapping"><option value="home">Хозяева</option><option value="away">Гости</option></select>
+          </div>
+          <div id="manualScoreFields" class="formgrid wide"><input id="homeScore" type="number" min="0" placeholder="Голы хозяев"><input id="awayScore" type="number" min="0" placeholder="Голы гостей"><select id="winType"><option value="regular">Победа в основное время</option><option value="ot">Победа в овертайме</option><option value="so">Победа по буллитам</option></select></div>
+          <label class="muted wide"><input id="technicalLoss" type="checkbox"> Техническое поражение (счёт 0:3)</label>
+          <div id="technicalFields" class="wide" style="display:none"><label class="muted">Техническую победу присудить</label><select id="technicalWinner"><option value="home">Хозяевам</option><option value="away">Гостям</option></select></div>
+          <div id="puckFileNotice" class="muted wide"></div>
+          <button class="btn wide" id="saveResult">СОХРАНИТЬ ИТОГ</button>
         </div>
       </section>
       <section class="panel adminsection">

@@ -47,6 +47,29 @@ async function initDb() {
     await pool.query("INSERT INTO league_state(id,payload) VALUES(1,$1::jsonb) ON CONFLICT(id) DO NOTHING",[JSON.stringify(initial)]);
   }
 
+  // Initialize the three preseason cups once. Team allocation is shuffled and then
+  // persisted in the league snapshot, so every visitor sees the same draw.
+  const stateRow = await pool.query("SELECT payload FROM league_state WHERE id=1");
+  if (stateRow.rowCount) {
+    const state = stateRow.rows[0].payload || {};
+    const cups = ["challenge", "fphl", "opening"];
+    if (Array.isArray(state.teams) && state.teams.length && (state.teams.some(t => !t.tournament) || (state.matches || []).some(m => !m.tournament))) {
+      if (state.teams.some(t => !t.tournament)) {
+        const shuffled = state.teams.slice().sort(() => Math.random() - 0.5);
+        shuffled.forEach((team, index) => {
+          team.tournament = index < 4 ? cups[0] : index < 8 ? cups[1] : cups[2];
+        });
+      }
+      state.matches = Array.isArray(state.matches) ? state.matches : [];
+      for (const match of state.matches) {
+        if (!match.tournament) {
+          match.tournament = state.teams.find(t => t.id === match.home)?.tournament || cups[0];
+        }
+      }
+      await pool.query("UPDATE league_state SET payload=$1::jsonb,updated_at=NOW() WHERE id=1", [JSON.stringify(state)]);
+    }
+  }
+
   // Railway ADMIN_PASSWORD is synchronized only when its value changes.
   // This updates stale credentials without resetting a password changed in the admin UI
   // on every ordinary restart.
