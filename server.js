@@ -47,11 +47,26 @@ async function initDb() {
     await pool.query("INSERT INTO league_state(id,payload) VALUES(1,$1::jsonb) ON CONFLICT(id) DO NOTHING",[JSON.stringify(initial)]);
   }
 
-  const credential=await pool.query("SELECT value FROM app_settings WHERE key='admin_password_hash'");
-  if(!credential.rowCount){
-    if(!process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD.length<12) {
-      console.warn("ADMIN_PASSWORD is not set (12+ chars). Admin login remains disabled until configured.");
-    } else await pool.query("INSERT INTO app_settings(key,value) VALUES('admin_password_hash',$1)",[hashPassword(process.env.ADMIN_PASSWORD)]);
+  // Railway ADMIN_PASSWORD is synchronized only when its value changes.
+  // This updates stale credentials without resetting a password changed in the admin UI
+  // on every ordinary restart.
+  const envPassword = process.env.ADMIN_PASSWORD;
+  if (!envPassword || envPassword.length < 8) {
+    console.warn("ADMIN_PASSWORD is missing or shorter than 8 characters. Admin login may be unavailable.");
+  } else {
+    const envFingerprint = crypto.createHash("sha256").update(envPassword, "utf8").digest("hex");
+    const savedFingerprint = await pool.query("SELECT value FROM app_settings WHERE key='admin_password_env_fingerprint'");
+    if (!savedFingerprint.rowCount || savedFingerprint.rows[0].value !== envFingerprint) {
+      await pool.query(
+        "INSERT INTO app_settings(key,value) VALUES('admin_password_hash',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",
+        [hashPassword(envPassword)]
+      );
+      await pool.query(
+        "INSERT INTO app_settings(key,value) VALUES('admin_password_env_fingerprint',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",
+        [envFingerprint]
+      );
+      console.log("Admin password synchronized from Railway ADMIN_PASSWORD.");
+    }
   }
 }
 async function getData(){
@@ -127,7 +142,7 @@ const server=http.createServer(async(req,res)=>{
    if(!requireAdmin(req,res))return;const body=await readBody(req);await replaceData(body);return send(res,200,{ok:true,data:await getData()});
   }
   if(pathname==="/api/change-password"&&req.method==="POST"){
-   if(!requireAdmin(req,res))return;const {password}=await readBody(req);if(typeof password!=="string"||password.length<12)return send(res,400,{error:"Пароль должен содержать не менее 12 символов"});
+   if(!requireAdmin(req,res))return;const {password}=await readBody(req);if(typeof password!=="string"||password.length<8)return send(res,400,{error:"Пароль должен содержать не менее 8 символов"});
    await pool.query("INSERT INTO app_settings(key,value) VALUES('admin_password_hash',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[hashPassword(password)]);return send(res,200,{ok:true});
   }
   if(req.method!=="GET"&&req.method!=="HEAD")return send(res,405,"Method not allowed","text/plain; charset=utf-8");
