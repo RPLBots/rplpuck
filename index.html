@@ -90,6 +90,42 @@ button:active,a:active,.btn:active{transform:translateY(0) scale(.98)}
  #calendarMatches .match-team b{max-width:115px}
 }
 
+
+/* Final match-card alignment: home preview stays horizontal; calendar stacks club names under crests. */
+#homeMatches.matchgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+#homeMatches .match-banner{grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);gap:7px;min-height:150px;padding:16px 10px}
+#homeMatches .match-team{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;min-width:0;font-size:clamp(12px,1.05vw,15px);line-height:1.15;overflow:visible}
+#homeMatches .match-team b{display:block;min-width:0;max-width:76px;white-space:normal;overflow-wrap:normal;word-break:normal;text-align:center}
+#homeMatches .match-logo{width:46px;height:46px;flex:0 0 46px}
+#homeMatches .match-center{min-width:0;padding:0 2px}
+#homeMatches .match-time{font-size:clamp(21px,2vw,27px);white-space:nowrap}
+#homeMatches .match-date{font-size:10px;white-space:nowrap}
+#homeMatches .match-vs{margin-top:5px}
+#calendarMatches.matchgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:14px;align-items:stretch}
+#calendarMatches .match-banner{grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);gap:5px;min-height:174px;padding:14px 9px}
+#calendarMatches .match-team{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0;font-size:14px;line-height:1.2;overflow:visible}
+#calendarMatches .match-team b{display:block;width:100%;max-width:100%;min-width:0;text-align:center;white-space:normal;overflow-wrap:normal;word-break:normal}
+#calendarMatches .match-logo{width:58px;height:58px;flex:0 0 58px}
+#calendarMatches .match-center{min-width:0;padding:0 2px}
+#calendarMatches .match-time{font-size:clamp(20px,2vw,25px);white-space:nowrap}
+#calendarMatches .match-date{font-size:9px;white-space:nowrap}
+#calendarMatches .match-vs{font-size:18px;margin-top:5px}
+@media(max-width:900px){
+ #homeMatches.matchgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #homeMatches .match-banner{grid-template-columns:minmax(0,1fr) 86px minmax(0,1fr)}
+}
+@media(max-width:620px){
+ #homeMatches.matchgrid{grid-template-columns:1fr}
+ #homeMatches .match-banner{grid-template-columns:minmax(0,1fr) 100px minmax(0,1fr);min-height:132px;padding:12px 12px}
+ #homeMatches .match-team{gap:7px;font-size:13px}
+ #homeMatches .match-logo{width:44px;height:44px;flex-basis:44px}
+ #homeMatches .match-team b{max-width:88px}
+ #calendarMatches.matchgrid{grid-template-columns:1fr}
+ #calendarMatches .match-banner{grid-template-columns:minmax(0,1fr) 100px minmax(0,1fr);min-height:158px;padding:12px 14px}
+ #calendarMatches .match-logo{width:54px;height:54px;flex-basis:54px}
+ #calendarMatches .match-team{font-size:13px}
+}
+
 </style></head>
 <body>
 <header><div class="wrap">
