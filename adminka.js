@@ -72,6 +72,14 @@ document.getElementById('teamAdminList').addEventListener('click', e => {
   if (data.matches.some(m=>m.home===id||m.away===id)) return alert('Сначала удалите матчи этой команды.');
   if (confirm('Удалить команду?')) { data.teams=data.teams.filter(t=>t.id!==id); saveData(); }
 });
+document.getElementById('deleteAllMatches').addEventListener('click', () => {
+  if (!data.matches.length) return setNotice('Расписание уже пустое.');
+  const ok = confirm(`Удалить ВСЕ матчи и результаты (${data.matches.length})? Команды останутся. Это действие нельзя отменить.`);
+  if (!ok) return;
+  data.matches = [];
+  saveData();
+});
+
 document.getElementById('matchAdminList').addEventListener('click', e => {
   const id=e.target.dataset.deleteMatch;
   if (id && confirm('Удалить матч?')) { data.matches=data.matches.filter(m=>m.id!==id); saveData(); }

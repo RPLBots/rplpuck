@@ -67,6 +67,29 @@ button:active,a:active,.btn:active{transform:translateY(0) scale(.98)}
 .social-links a:hover{border-color:var(--red);background:#251013;color:#fff}
 @media(max-width:480px){.site-footer{padding:20px 12px}.social-links{gap:7px}.social-links a{padding:9px 11px}}
 
+
+
+/* Match cards: stable columns and compact, non-overlapping calendar layout */
+#calendarMatches.matchgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-items:stretch;gap:12px}
+#calendarMatches .match-banner{grid-template-columns:minmax(0,1fr) 104px minmax(0,1fr);gap:5px;min-height:132px;padding:14px 10px}
+#calendarMatches .match-team{gap:6px;font-size:clamp(11px,1.15vw,14px);line-height:1.15;overflow-wrap:anywhere}
+#calendarMatches .match-team b{max-width:100%;min-width:0}
+#calendarMatches .match-logo{width:42px;height:42px;flex:0 0 42px}
+#calendarMatches .match-center{padding:0 2px;min-width:0}
+#calendarMatches .match-time{font-size:clamp(20px,2vw,25px);white-space:nowrap}
+#calendarMatches .match-date{font-size:9px;white-space:nowrap}
+#calendarMatches .match-vs{font-size:17px;margin-top:4px}
+#calendarMatches .match-banner{background:linear-gradient(90deg,color-mix(in srgb,var(--home-color) 36%,#111 64%) 0%,#111 42%,#111 58%,color-mix(in srgb,var(--away-color) 36%,#111 64%) 100%)}
+#calendarMatches .home-team .match-logo{box-shadow:0 0 0 2px color-mix(in srgb,var(--home-color) 75%,transparent),0 4px 14px #0008}
+#calendarMatches .away-team .match-logo{box-shadow:0 0 0 2px color-mix(in srgb,var(--away-color) 75%,transparent),0 4px 14px #0008}
+@media(max-width:620px){
+ #calendarMatches.matchgrid{grid-template-columns:1fr}
+ #calendarMatches .match-banner{grid-template-columns:minmax(0,1fr) 112px minmax(0,1fr);min-height:125px;padding:12px 14px}
+ #calendarMatches .match-team{flex-direction:row;font-size:13px;gap:8px}
+ #calendarMatches .match-logo{width:46px;height:46px;flex-basis:46px}
+ #calendarMatches .match-team b{max-width:115px}
+}
+
 </style></head>
 <body>
 <header><div class="wrap">
