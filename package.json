@@ -1,0 +1,12 @@
+{
+  "name": "rpl-russian-puck-league",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RPL official league platform",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
